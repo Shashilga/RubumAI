@@ -1,0 +1,180 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBriefingRecord(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'summary',
+          'sourceCategory',
+          'sourceWordCount',
+          'format',
+          'voice',
+          'played',
+          'chapters',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'summary',
+          'sourceCategory',
+          'sourceWordCount',
+          'format',
+          'voice',
+          'played',
+          'chapters',
+          'priorityScore',
+          'priorityCategory',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000
+        && data.sourceCategory is string && data.sourceCategory.size() >= 1 && data.sourceCategory.size() <= 80
+        && data.sourceWordCount is int && data.sourceWordCount >= 0 && data.sourceWordCount <= 500000
+        && data.format is string && data.format in ['digest', 'verbatim', 'podcast']
+        && data.voice is string && data.voice in ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']
+        && data.played is bool
+        && data.chapters is list && data.chapters.size() >= 1 && data.chapters.size() <= 20 && data.chapters[0] is map
+        && (!('priorityScore' in data) || (data.priorityScore is number && data.priorityScore >= 0 && data.priorityScore <= 1))
+        && (!('priorityCategory' in data) || (data.priorityCategory is string && data.priorityCategory.size() >= 1 && data.priorityCategory.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isProfileSyncAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isPlaybackStateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['played', 'voice', 'updatedAt'])
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isTriageUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['priorityScore', 'priorityCategory', 'updatedAt'])
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isFullBriefingSyncAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'summary',
+          'sourceCategory',
+          'sourceWordCount',
+          'format',
+          'voice',
+          'played',
+          'chapters',
+          'priorityScore',
+          'priorityCategory',
+          'updatedAt'
+        ])
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId) && (resource == null || existing().uid == request.auth.uid);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isProfileSyncAction();
+      allow delete: if false;
+
+      match /briefings/{briefingId} {
+        allow get: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidId(briefingId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(briefingId)
+          && isValidBriefingRecord(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isSignedIn()
+          && isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(briefingId)
+          && isValidBriefingRecord(incoming())
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            isPlaybackStateAction()
+            || isTriageUpdateAction()
+            || isFullBriefingSyncAction()
+          );
+        allow delete: if isSignedIn()
+          && isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(briefingId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+  }
+}

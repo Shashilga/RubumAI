@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated listener profile stored privately under their UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "BriefingRecord": {
+      "title": "BriefingRecord",
+      "description": "Synced audio briefing metadata and spoken chapter script owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the briefing owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Briefing headline.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short commute summary.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "sourceCategory": {
+          "type": "string",
+          "description": "Editorial topic category.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sourceWordCount": {
+          "type": "integer",
+          "description": "Source article word count."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["digest", "verbatim", "podcast"],
+          "description": "Audio narration format."
+        },
+        "voice": {
+          "type": "string",
+          "enum": ["Kore", "Puck", "Charon", "Fenrir", "Zephyr"],
+          "description": "Selected Gemini TTS narrator voice."
+        },
+        "played": {
+          "type": "boolean",
+          "description": "Whether the briefing has been marked completed."
+        },
+        "chapters": {
+          "type": "array",
+          "description": "Bounded list of spoken briefing chapters (max 20)."
+        },
+        "priorityScore": {
+          "type": "number",
+          "description": "Optional Gemini Decisions urgency/depth score (0 to 1)."
+        },
+        "priorityCategory": {
+          "type": "string",
+          "description": "Optional Gemini Decisions triage bucket.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "summary",
+        "sourceCategory",
+        "sourceWordCount",
+        "format",
+        "voice",
+        "played",
+        "chapters",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/briefings/{briefingId}": {
+      "schema": { "$ref": "#/entities/BriefingRecord" },
+      "description": "User-owned commute audio briefings synced across devices."
+    }
+  }
+}

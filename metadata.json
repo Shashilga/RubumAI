@@ -1,0 +1,6 @@
+{
+  "name": "Wayline — Commute Audio Briefings",
+  "description": "Turn long-form articles and research notes into natural-sounding narrated audio playlists with playback speed controls for your commute.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
